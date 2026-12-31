@@ -1,0 +1,1771 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SDFamily-TV Admin</title>
+  <meta name="description" content="Manage SDFamily-TV domain, Mobile and Google TV app updates, hero banner, maintenance mode, and notifications." />
+  <meta name="theme-color" content="#090B10" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="SD Admin" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #11151e;
+      --surface-elevated: #161b26;
+      --border: #1e2534;
+      --border-strong: #2d374c;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --text-subtle: #64748b;
+      --accent: #e11d48;
+      --accent-hover: #be123c;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.12);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --err: #ef4444;
+      --err-bg: rgba(239, 68, 68, 0.12);
+      --radius: 10px;
+      --radius-sm: 8px;
+      --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+      --font-mono: "JetBrains Mono", ui-monospace, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Login screen */
+    .login-shell {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+    }
+
+    .login-panel {
+      width: 100%;
+      max-width: 400px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 32px 28px;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 16px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      white-space: nowrap;
+    }
+
+    .brand-mark img {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      display: block;
+    }
+
+    .login-title {
+      margin-top: 22px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      text-wrap: balance;
+    }
+
+    .login-sub {
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .field {
+      margin-top: 16px;
+    }
+
+    .field label {
+      display: block;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="url"],
+    input[type="number"],
+    textarea,
+    select {
+      width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      min-height: 42px;
+      color: var(--text);
+      outline: none;
+      transition: border-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    input:focus-visible,
+    textarea:focus-visible,
+    select:focus-visible,
+    button:focus-visible {
+      border-color: var(--accent);
+      outline: 2px solid rgba(225, 29, 72, 0.35);
+      outline-offset: 1px;
+    }
+
+    textarea {
+      min-height: 84px;
+      resize: vertical;
+    }
+
+    input[readonly] {
+      opacity: 0.65;
+      cursor: not-allowed;
+    }
+
+    .input-wrap {
+      position: relative;
+    }
+
+    .input-wrap input {
+      padding-right: 60px;
+    }
+
+    .input-action {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 8px;
+      cursor: pointer;
+      border-radius: 6px;
+    }
+
+    .input-action:hover {
+      color: var(--text);
+      background: var(--surface-elevated);
+    }
+
+    .hint {
+      margin-top: 6px;
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    /* Buttons */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 40px;
+      padding: 8px 18px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  border-color 150ms cubic-bezier(0.16, 1, 0.3, 1),
+                  opacity 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    .btn-secondary {
+      background: var(--surface-elevated);
+      border-color: var(--border-strong);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: #1d2433;
+    }
+
+    .btn-ghost {
+      background: transparent;
+      color: var(--text-muted);
+      padding: 8px 12px;
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      color: var(--text);
+      background: var(--surface-elevated);
+    }
+
+    .btn-full { width: 100%; }
+
+    .btn-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 12px;
+      margin-top: 20px;
+    }
+
+    /* Switch */
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toggle-label {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .toggle-desc {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+      position: absolute;
+    }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #273145;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      background: #f8fafc;
+      border-radius: 50%;
+      transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    .switch input:checked + .slider {
+      background: var(--accent);
+    }
+
+    .switch input:checked + .slider::before {
+      transform: translateX(20px);
+    }
+
+    .switch input:focus-visible + .slider {
+      outline: 2px solid rgba(225, 29, 72, 0.45);
+      outline-offset: 2px;
+    }
+
+    /* Inline status */
+    .notice {
+      margin-top: 14px;
+      padding: 10px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      display: none;
+      word-break: break-word;
+    }
+
+    .notice.show { display: block; }
+    .notice.ok { background: var(--ok-bg); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.28); }
+    .notice.err { background: var(--err-bg); color: #fca5a5; border: 1px solid rgba(239, 68, 68, 0.28); }
+    .notice.warn { background: var(--warn-bg); color: #fcd34d; border: 1px solid rgba(245, 158, 11, 0.28); }
+
+    /* App workspace shell */
+    .app-shell {
+      display: none;
+      min-height: 100vh;
+    }
+
+    .app-shell.active {
+      display: grid;
+      grid-template-columns: 240px 1fr;
+    }
+
+    .sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 20px 16px;
+      display: flex;
+      flex-direction: column;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+
+    .sidebar-brand {
+      padding: 4px 8px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .nav-list {
+      margin-top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      flex: 1;
+    }
+
+    .nav-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      min-height: 40px;
+      border-radius: var(--radius-sm);
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 150ms, color 150ms;
+    }
+
+    .nav-btn:hover {
+      color: var(--text);
+      background: var(--surface-elevated);
+    }
+
+    .nav-btn.active {
+      color: var(--text);
+      background: var(--surface-elevated);
+      border-color: var(--border-strong);
+      font-weight: 600;
+    }
+
+    .sidebar-foot {
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .user-email {
+      font-size: 12px;
+      color: var(--text-subtle);
+      padding: 0 8px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .main-area {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .topbar {
+      height: 60px;
+      padding: 0 28px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      position: sticky;
+      top: 0;
+      z-index: 20;
+    }
+
+    .breadcrumb {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 14px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .breadcrumb-muted { color: var(--text-subtle); }
+    .breadcrumb-current { color: var(--text); font-weight: 600; }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .mobile-tabs {
+      display: none;
+      gap: 6px;
+      overflow-x: auto;
+      padding: 8px 16px;
+      background: var(--bg);
+      border-bottom: 1px solid var(--border);
+      scrollbar-width: none;
+    }
+
+    .mobile-tabs::-webkit-scrollbar { display: none; }
+
+    .mobile-tab {
+      padding: 7px 12px;
+      min-height: 36px;
+      border-radius: 6px;
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+    }
+
+    .mobile-tab.active {
+      background: var(--surface-elevated);
+      border-color: var(--border-strong);
+      color: var(--text);
+      font-weight: 600;
+    }
+
+    .content {
+      width: 100%;
+      max-width: 960px;
+      padding: 28px;
+    }
+
+    .page-head {
+      margin-bottom: 24px;
+    }
+
+    .page-title {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .page-desc {
+      margin-top: 4px;
+      font-size: 13px;
+      color: var(--text-muted);
+    }
+
+    .section {
+      display: none;
+    }
+
+    .section.active {
+      display: block;
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 24px;
+      margin-bottom: 20px;
+    }
+
+    .panel-title {
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .panel-sub {
+      margin-top: 3px;
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-bottom: 12px;
+    }
+
+    /* Overview table */
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .summary-table th,
+    .summary-table td {
+      padding: 12px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      font-size: 13px;
+      vertical-align: middle;
+    }
+
+    .summary-table th {
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-subtle);
+    }
+
+    .summary-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .summary-table td.right,
+    .summary-table th.right {
+      text-align: right;
+    }
+
+    .state-text-ok { color: #4ade80; font-weight: 500; }
+    .state-text-off { color: var(--text-subtle); font-weight: 500; }
+    .state-text-warn { color: #fbbf24; font-weight: 500; }
+
+    .link-btn {
+      background: transparent;
+      border: none;
+      color: #fb7185;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      padding: 4px 6px;
+      white-space: nowrap;
+    }
+
+    .link-btn:hover { text-decoration: underline; }
+
+    /* Hero preview */
+    .preview-frame {
+      margin-top: 14px;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      max-height: 280px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--text-subtle);
+      font-size: 13px;
+      position: relative;
+    }
+
+    .preview-frame img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .preview-fallback {
+      padding: 16px;
+      text-align: center;
+    }
+
+    .offline-banner {
+      display: none;
+      padding: 10px 28px;
+      background: #451a03;
+      color: #fde68a;
+      border-bottom: 1px solid #92400e;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .offline-banner.show { display: block; }
+
+    /* Modal */
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.72);
+      z-index: 60;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal-backdrop.show { display: flex; }
+
+    .modal-box {
+      width: 100%;
+      max-width: 380px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 24px;
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .modal-body {
+      margin-top: 10px;
+      font-size: 13px;
+      color: var(--text-muted);
+      line-height: 1.6;
+    }
+
+    .mobile-only { display: none; }
+
+    @media (max-width: 860px) {
+      .app-shell.active {
+        grid-template-columns: 1fr;
+      }
+
+      .sidebar {
+        display: none;
+      }
+
+      .topbar {
+        height: 52px;
+        padding: 0 16px;
+      }
+
+      .mobile-tabs {
+        display: flex;
+      }
+
+      .mobile-only {
+        display: inline-flex;
+      }
+
+      .content {
+        padding: 20px 16px 40px;
+      }
+
+      .panel {
+        padding: 18px 16px;
+      }
+
+      .field-row {
+        grid-template-columns: 1fr;
+        gap: 0;
+      }
+
+      .offline-banner {
+        padding: 10px 16px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Login screen -->
+  <div class="login-shell" id="loginShell">
+    <main class="login-panel">
+      <div class="brand-mark">
+        <img src="./icon.svg" alt="SDFamily-TV Admin" />
+        <span>SDFamily-TV Admin</span>
+      </div>
+      <h1 class="login-title">Sign in to console</h1>
+      <p class="login-sub">Manage domain routing, Mobile and Google TV releases, hero banners, and alerts.</p>
+
+      <form id="loginForm" novalidate>
+        <div class="field">
+          <label for="loginEmail">Email</label>
+          <input id="loginEmail" type="email" autocomplete="username" placeholder="admin@example.com" required />
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">Password</label>
+          <div class="input-wrap">
+            <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Enter password" required />
+            <button type="button" class="input-action" id="togglePwBtn">Show</button>
+          </div>
+        </div>
+
+        <div class="btn-row">
+          <button type="submit" class="btn btn-primary btn-full" id="loginBtn">Sign in</button>
+        </div>
+
+        <div class="notice err" id="loginError" role="alert"></div>
+      </form>
+    </main>
+  </div>
+
+  <!-- Admin workspace -->
+  <div class="app-shell" id="appShell">
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <img src="./icon.svg" alt="SDFamily-TV Admin" />
+          <span>SDFamily-TV</span>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="sidebarNav">
+        <button type="button" class="nav-btn active" data-tab="overview">Overview</button>
+        <button type="button" class="nav-btn" data-tab="domain">Domain</button>
+        <button type="button" class="nav-btn" data-tab="versions">App Versions</button>
+        <button type="button" class="nav-btn" data-tab="hero">Hero Banner</button>
+        <button type="button" class="nav-btn" data-tab="notifications">Notifications</button>
+        <button type="button" class="nav-btn" data-tab="maintenance">Maintenance</button>
+        <button type="button" class="nav-btn" data-tab="ads">Ads</button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <button type="button" class="btn btn-secondary btn-full" id="installBtnSide" style="display:none;">Install App</button>
+        <div class="user-email" id="sidebarEmail"></div>
+        <button type="button" class="btn btn-ghost btn-full" id="logoutBtnSide" style="justify-content:flex-start;">Sign out</button>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="breadcrumb">
+          <span class="breadcrumb-muted">Admin</span>
+          <span class="breadcrumb-muted">/</span>
+          <span class="breadcrumb-current" id="breadcrumbLabel">Overview</span>
+        </div>
+        <div class="topbar-actions">
+          <button type="button" class="btn btn-secondary mobile-only" id="installBtnTop" style="display:none; min-height:36px; padding:6px 12px;">Install</button>
+          <button type="button" class="btn btn-secondary" id="refreshBtn" style="min-height:36px; padding:6px 12px;">Refresh</button>
+          <button type="button" class="btn btn-ghost mobile-only" id="logoutBtnTop" style="min-height:36px; padding:6px 10px;">Sign out</button>
+        </div>
+      </header>
+
+      <div class="offline-banner" id="offlineBanner">Offline mode: changes cannot be saved until your connection returns.</div>
+
+      <nav class="mobile-tabs" id="mobileTabs" aria-label="Section tabs">
+        <button type="button" class="mobile-tab active" data-tab="overview">Overview</button>
+        <button type="button" class="mobile-tab" data-tab="domain">Domain</button>
+        <button type="button" class="mobile-tab" data-tab="versions">Versions</button>
+        <button type="button" class="mobile-tab" data-tab="hero">Hero</button>
+        <button type="button" class="mobile-tab" data-tab="notifications">Alerts</button>
+        <button type="button" class="mobile-tab" data-tab="maintenance">Maintenance</button>
+        <button type="button" class="mobile-tab" data-tab="ads">Ads</button>
+      </nav>
+
+      <main class="content">
+        <!-- Overview -->
+        <section class="section active" id="tab-overview">
+          <div class="page-head">
+            <h1 class="page-title">Overview</h1>
+            <p class="page-desc" id="lastSyncText">Waiting to load Firebase configuration.</p>
+          </div>
+
+          <div class="panel">
+            <table class="summary-table">
+              <thead>
+                <tr>
+                  <th>Setting</th>
+                  <th>Current value</th>
+                  <th>State</th>
+                  <th class="right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Catalog domain</td>
+                  <td class="mono" id="sumDomain">—</td>
+                  <td id="sumDomainState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="domain">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Mobile APK version</td>
+                  <td class="mono" id="sumMobileVer">—</td>
+                  <td id="sumMobileState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="versions">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Google TV APK version</td>
+                  <td class="mono" id="sumTvVer">—</td>
+                  <td id="sumTvState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="versions">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Hero banner</td>
+                  <td id="sumHeroTitle">—</td>
+                  <td id="sumHeroState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="hero">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Notification alert</td>
+                  <td id="sumNotifTitle">—</td>
+                  <td id="sumNotifState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="notifications">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Maintenance mode</td>
+                  <td id="sumMaintMsg">—</td>
+                  <td id="sumMaintState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="maintenance">Edit</button></td>
+                </tr>
+                <tr>
+                  <td>Ads</td>
+                  <td id="sumAdsText">—</td>
+                  <td id="sumAdsState" class="state-text-off">—</td>
+                  <td class="right"><button type="button" class="link-btn" data-jump="ads">Edit</button></td>
+                </tr>
+              </tbody>
+            </table>
+            <div class="notice err" id="overviewError" role="alert"></div>
+          </div>
+        </section>
+
+        <!-- Domain -->
+        <section class="section" id="tab-domain">
+          <div class="page-head">
+            <h1 class="page-title">Domain control</h1>
+            <p class="page-desc">Configure the catalog base URL read by Mobile and Google TV apps.</p>
+          </div>
+
+          <div class="panel">
+            <div class="field" style="margin-top:0;">
+              <label for="domainInput">Base domain URL</label>
+              <input id="domainInput" type="url" class="mono" placeholder="https://netnaija.film" />
+              <p class="hint">Must start with http:// or https://. Trailing slashes are trimmed automatically.</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveDomainBtn">Save domain</button>
+            </div>
+            <div class="notice" id="domainStatus"></div>
+          </div>
+        </section>
+
+        <!-- Versions -->
+        <section class="section" id="tab-versions">
+          <div class="page-head">
+            <h1 class="page-title">App versions</h1>
+            <p class="page-desc">Control Mobile and Google TV APK updates independently. Mobile settings also sync legacy shared keys for older builds.</p>
+          </div>
+
+          <div class="panel">
+            <h2 class="panel-title">Mobile app (com.sdfamily.tv)</h2>
+            <p class="panel-sub">Saved to app_control/mobile_version and backward-compatible root update keys.</p>
+            <div class="field-row">
+              <div class="field">
+                <label for="mobMinVer">Min version code</label>
+                <input id="mobMinVer" type="number" min="1" class="mono" />
+              </div>
+              <div class="field">
+                <label for="mobLatestVer">Latest version code</label>
+                <input id="mobLatestVer" type="number" min="1" class="mono" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="mobVersionName">Version name</label>
+                <input id="mobVersionName" type="text" class="mono" placeholder="1.0" />
+              </div>
+              <div class="field">
+                <label for="mobUpdateUrl">APK download URL</label>
+                <input id="mobUpdateUrl" type="url" class="mono" placeholder="https://..." />
+              </div>
+            </div>
+            <div class="field">
+              <label for="mobUpdateMsg">Update message</label>
+              <textarea id="mobUpdateMsg" placeholder="Describe what changed in this mobile build."></textarea>
+            </div>
+            <div class="toggle-row" style="border-bottom:none; padding-bottom:0;">
+              <div>
+                <div class="toggle-label">Force update</div>
+                <div class="toggle-desc">Require older builds to update before continuing.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="mobForceUpdate" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveMobileVerBtn">Save mobile version</button>
+            </div>
+            <div class="notice" id="mobileVerStatus"></div>
+          </div>
+
+          <div class="panel">
+            <h2 class="panel-title">Google TV app (com.sdfamily.googletv)</h2>
+            <p class="panel-sub">Saved separately to app_control/tv_version so TV APKs never collide with Mobile updates.</p>
+            <div class="field-row">
+              <div class="field">
+                <label for="tvMinVer">Min version code</label>
+                <input id="tvMinVer" type="number" min="1" class="mono" />
+              </div>
+              <div class="field">
+                <label for="tvLatestVer">Latest version code</label>
+                <input id="tvLatestVer" type="number" min="1" class="mono" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="tvVersionName">Version name</label>
+                <input id="tvVersionName" type="text" class="mono" placeholder="1.0" />
+              </div>
+              <div class="field">
+                <label for="tvUpdateUrl">TV APK download URL</label>
+                <input id="tvUpdateUrl" type="url" class="mono" placeholder="https://..." />
+              </div>
+            </div>
+            <div class="field">
+              <label for="tvUpdateMsg">TV update message</label>
+              <textarea id="tvUpdateMsg" placeholder="Describe what changed in this Google TV build."></textarea>
+            </div>
+            <div class="toggle-row" style="border-bottom:none; padding-bottom:0;">
+              <div>
+                <div class="toggle-label">Force TV update</div>
+                <div class="toggle-desc">Require older TV builds to install the new APK.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="tvForceUpdate" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveTvVerBtn">Save TV version</button>
+            </div>
+            <div class="notice" id="tvVerStatus"></div>
+          </div>
+        </section>
+
+        <!-- Hero Banner -->
+        <section class="section" id="tab-hero">
+          <div class="page-head">
+            <h1 class="page-title">Hero banner</h1>
+            <p class="page-desc">Override the featured banner shown at the top of Mobile and Google TV home screens.</p>
+          </div>
+
+          <div class="panel">
+            <div class="toggle-row" style="padding-top:0;">
+              <div>
+                <div class="toggle-label">Enable custom hero banner</div>
+                <div class="toggle-desc">When disabled, apps show live trending titles instead.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="heroEnabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="heroTitle">Title</label>
+              <input id="heroTitle" type="text" placeholder="Movie or series title" />
+            </div>
+            <div class="field">
+              <label for="heroSubtitle">Subtitle</label>
+              <input id="heroSubtitle" type="text" placeholder="Short tagline or genre" />
+            </div>
+            <div class="field">
+              <label for="heroImage">Image URL (16:9 recommended)</label>
+              <input id="heroImage" type="url" class="mono" placeholder="https://..." />
+              <div class="preview-frame" id="heroPreviewBox">
+                <img id="heroPreviewImg" alt="Hero banner preview" referrerpolicy="no-referrer" style="display:none;" />
+                <div class="preview-fallback" id="heroPreviewFallback">Enter a valid image URL to preview the banner.</div>
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="heroPath">Detail path</label>
+                <input id="heroPath" type="text" class="mono" placeholder="movie-slug-123" />
+              </div>
+              <div class="field">
+                <label for="heroSubjectId">Subject ID</label>
+                <input id="heroSubjectId" type="text" class="mono" placeholder="123456" />
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveHeroBtn">Save hero banner</button>
+            </div>
+            <div class="notice" id="heroStatus"></div>
+          </div>
+        </section>
+
+        <!-- Notifications -->
+        <section class="section" id="tab-notifications">
+          <div class="page-head">
+            <h1 class="page-title">Notifications</h1>
+            <p class="page-desc">Send an in-app alert banner or notification to connected devices. A unique timestamp ID is generated automatically on send.</p>
+          </div>
+
+          <div class="panel">
+            <div class="field" style="margin-top:0;">
+              <label for="notifTitle">Title</label>
+              <input id="notifTitle" type="text" placeholder="New movie added" />
+            </div>
+            <div class="field">
+              <label for="notifMsg">Message</label>
+              <textarea id="notifMsg" placeholder="Write the notification message..."></textarea>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="notifDetailPath">Target detail path (optional)</label>
+                <input id="notifDetailPath" type="text" class="mono" placeholder="movie-slug-123" />
+              </div>
+              <div class="field">
+                <label for="notifSubjectId">Target subject ID (optional)</label>
+                <input id="notifSubjectId" type="text" class="mono" placeholder="123456" />
+              </div>
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="notifId">Current notification ID</label>
+                <input id="notifId" type="text" class="mono" readonly />
+              </div>
+              <div class="field">
+                <label for="notifActive">Active state</label>
+                <select id="notifActive">
+                  <option value="true">Active (Send)</option>
+                  <option value="false">Off</option>
+                </select>
+              </div>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveNotifBtn">Send notification</button>
+              <button type="button" class="btn btn-secondary" id="clearNotifBtn">Turn off alert</button>
+            </div>
+            <div class="notice" id="notifStatus"></div>
+          </div>
+        </section>
+
+        <!-- Maintenance -->
+        <section class="section" id="tab-maintenance">
+          <div class="page-head">
+            <h1 class="page-title">Maintenance mode</h1>
+            <p class="page-desc">Store maintenance status at app_control/maintenance to pause apps cleanly during updates.</p>
+          </div>
+
+          <div class="panel">
+            <div class="toggle-row" style="padding-top:0;">
+              <div>
+                <div class="toggle-label">Enable maintenance mode</div>
+                <div class="toggle-desc">Marks both apps as temporarily under maintenance.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="maintEnabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="field">
+              <label for="maintTitle">Title</label>
+              <input id="maintTitle" type="text" placeholder="Scheduled maintenance" />
+            </div>
+            <div class="field">
+              <label for="maintMsg">Message</label>
+              <textarea id="maintMsg" placeholder="We are upgrading servers. Please check back shortly."></textarea>
+            </div>
+            <div class="field">
+              <label for="maintEta">Estimated return (optional)</label>
+              <input id="maintEta" type="text" placeholder="e.g., Back in 30 minutes" />
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveMaintBtn">Save maintenance settings</button>
+            </div>
+            <div class="notice" id="maintStatus"></div>
+          </div>
+        </section>
+
+        <!-- Ads -->
+        <section class="section" id="tab-ads">
+          <div class="page-head">
+            <h1 class="page-title">Ads control</h1>
+            <p class="page-desc">Store ad configuration flags and unit IDs in app_control.</p>
+          </div>
+
+          <div class="panel">
+            <div class="toggle-row" style="padding-top:0;">
+              <div>
+                <div class="toggle-label">Enable ads</div>
+                <div class="toggle-desc">Controls the ads_enabled flag read by client apps.</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="adsEnabled" />
+                <span class="slider"></span>
+              </label>
+            </div>
+            <div class="field">
+              <label for="adBannerId">Banner ad ID</label>
+              <input id="adBannerId" type="text" class="mono" placeholder="ca-app-pub-..." />
+            </div>
+            <div class="field">
+              <label for="adInterId">Interstitial ad ID</label>
+              <input id="adInterId" type="text" class="mono" placeholder="ca-app-pub-..." />
+            </div>
+            <div class="field">
+              <label for="adBannerText">Banner announcement text</label>
+              <input id="adBannerText" type="text" placeholder="Optional banner message" />
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-primary" id="saveAdsBtn">Save ads settings</button>
+            </div>
+            <div class="notice" id="adsStatus"></div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- iOS Install Guide Modal -->
+  <div class="modal-backdrop" id="iosModal" role="dialog" aria-modal="true" aria-labelledby="iosModalTitle">
+    <div class="modal-box">
+      <h2 class="modal-title" id="iosModalTitle">Install on iPhone or iPad</h2>
+      <p class="modal-body">
+        1. Tap the Share button in Safari.<br />
+        2. Scroll down and select Add to Home Screen.<br />
+        3. Tap Add to launch SDFamily-TV Admin like an app.
+      </p>
+      <div class="btn-row">
+        <button type="button" class="btn btn-secondary btn-full" id="closeIosModalBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const firebaseConfig = {
+        apiKey: "AIzaSyD3KALrq_GfxeHB5UTUHI7AAqpFDgoJSW4",
+        authDomain: "sdfamily-tv-admin-bd.firebaseapp.com",
+        databaseURL: "https://sdfamily-tv-admin-bd-default-rtdb.asia-southeast1.firebasedatabase.app",
+        projectId: "sdfamily-tv-admin-bd",
+        storageBucket: "sdfamily-tv-admin-bd.firebasestorage.app",
+        messagingSenderId: "242815414426",
+        appId: "1:242815414426:web:db9e2ec8cf949aba33ef23",
+        measurementId: "G-DWW1TEREN9"
+      };
+
+      const TAB_LABELS = {
+        overview: 'Overview',
+        domain: 'Domain',
+        versions: 'App Versions',
+        hero: 'Hero Banner',
+        notifications: 'Notifications',
+        maintenance: 'Maintenance',
+        ads: 'Ads'
+      };
+
+      firebase.initializeApp(firebaseConfig);
+      const auth = firebase.auth();
+      const db = firebase.database();
+
+      const el = (id) => document.getElementById(id);
+
+      let stateCache = { domain: '', control: {} };
+      let deferredInstallPrompt = null;
+
+      function isValidHttpUrl(raw) {
+        if (!raw) return false;
+        try {
+          const u = new URL(raw);
+          return u.protocol === 'http:' || u.protocol === 'https:';
+        } catch {
+          return false;
+        }
+      }
+
+      function normalizeUrl(raw) {
+        return raw.trim().replace(/\/+$/, '');
+      }
+
+      function showNotice(id, msg, kind) {
+        const box = el(id);
+        box.className = 'notice show ' + (kind || 'ok');
+        box.textContent = msg;
+      }
+
+      function clearNotice(id) {
+        const box = el(id);
+        box.className = 'notice';
+        box.textContent = '';
+      }
+
+      function setButtonBusy(btn, busy, idleText) {
+        btn.disabled = busy;
+        if (busy) {
+          btn.dataset.idleText = btn.textContent;
+          btn.textContent = 'Saving...';
+        } else {
+          btn.textContent = idleText || btn.dataset.idleText || btn.textContent;
+        }
+      }
+
+      function switchTab(tab) {
+        if (!TAB_LABELS[tab]) tab = 'overview';
+        document.querySelectorAll('.section').forEach((s) => s.classList.remove('active'));
+        document.getElementById('tab-' + tab).classList.add('active');
+        document.querySelectorAll('[data-tab]').forEach((b) => {
+          b.classList.toggle('active', b.getAttribute('data-tab') === tab);
+        });
+        el('breadcrumbLabel').textContent = TAB_LABELS[tab];
+        window.scrollTo({ top: 0, behavior: 'auto' });
+      }
+
+      function updateHeroPreview() {
+        const raw = el('heroImage').value.trim();
+        const img = el('heroPreviewImg');
+        const fallback = el('heroPreviewFallback');
+        if (isValidHttpUrl(raw)) {
+          img.src = raw;
+          img.style.display = 'block';
+          fallback.style.display = 'none';
+        } else {
+          img.removeAttribute('src');
+          img.style.display = 'none';
+          fallback.style.display = 'block';
+          fallback.textContent = raw ? 'Image URL must start with http:// or https://.' : 'Enter a valid image URL to preview the banner.';
+        }
+      }
+
+      el('heroPreviewImg').addEventListener('error', () => {
+        el('heroPreviewImg').style.display = 'none';
+        el('heroPreviewFallback').style.display = 'block';
+        el('heroPreviewFallback').textContent = 'Could not load image preview. Check the URL.';
+      });
+
+      el('heroImage').addEventListener('input', updateHeroPreview);
+
+      function renderSummary() {
+        const d = stateCache.control || {};
+        const dom = stateCache.domain || '';
+        el('sumDomain').textContent = dom || 'Not set';
+        el('sumDomainState').textContent = dom ? 'Configured' : 'Empty';
+        el('sumDomainState').className = dom ? 'state-text-ok' : 'state-text-off';
+
+        const mv = d.mobile_version || {};
+        const mobName = mv.version_name || d.version_name || '1.0';
+        const mobCode = mv.latest_version_code || d.latest_version_code || 1;
+        const mobForce = mv.force_update !== undefined ? !!mv.force_update : !!d.force_update;
+        el('sumMobileVer').textContent = mobName + ' (code ' + mobCode + ')';
+        el('sumMobileState').textContent = mobForce ? 'Force update' : 'Optional';
+        el('sumMobileState').className = mobForce ? 'state-text-warn' : 'state-text-ok';
+
+        const tv = d.tv_version || {};
+        const tvName = tv.version_name || 'Not set';
+        const tvCode = tv.latest_version_code || 0;
+        const tvForce = !!tv.force_update;
+        el('sumTvVer').textContent = tvCode ? (tvName + ' (code ' + tvCode + ')') : 'Not configured';
+        el('sumTvState').textContent = tvCode ? (tvForce ? 'Force update' : 'Optional') : 'Uses legacy';
+        el('sumTvState').className = tvCode ? (tvForce ? 'state-text-warn' : 'state-text-ok') : 'state-text-off';
+
+        const h = d.hero_banner || {};
+        el('sumHeroTitle').textContent = h.title || 'Default trending';
+        el('sumHeroState').textContent = h.enabled ? 'Active' : 'Off';
+        el('sumHeroState').className = h.enabled ? 'state-text-ok' : 'state-text-off';
+
+        const n = d.notification || {};
+        el('sumNotifTitle').textContent = n.title || 'None';
+        el('sumNotifState').textContent = n.active ? ('Active · ID ' + (n.id || 1)) : 'Off';
+        el('sumNotifState').className = n.active ? 'state-text-ok' : 'state-text-off';
+
+        const m = d.maintenance || {};
+        el('sumMaintMsg').textContent = m.enabled ? (m.title || 'Maintenance active') : 'Apps running normally';
+        el('sumMaintState').textContent = m.enabled ? 'Paused' : 'Off';
+        el('sumMaintState').className = m.enabled ? 'state-text-warn' : 'state-text-ok';
+
+        el('sumAdsText').textContent = d.ad_banner_text || (d.ad_banner_id ? 'Unit ID set' : 'No unit ID');
+        el('sumAdsState').textContent = d.ads_enabled ? 'Enabled' : 'Off';
+        el('sumAdsState').className = d.ads_enabled ? 'state-text-ok' : 'state-text-off';
+      }
+
+      function populateForms() {
+        const d = stateCache.control || {};
+        el('domainInput').value = stateCache.domain || '';
+
+        const mv = d.mobile_version || {};
+        el('mobMinVer').value = mv.min_version_code || d.min_version_code || 1;
+        el('mobLatestVer').value = mv.latest_version_code || d.latest_version_code || 1;
+        el('mobVersionName').value = mv.version_name || d.version_name || '1.0';
+        el('mobUpdateUrl').value = mv.update_url || d.update_url || '';
+        el('mobUpdateMsg').value = mv.update_message || d.update_message || '';
+        el('mobForceUpdate').checked = mv.force_update !== undefined ? !!mv.force_update : !!d.force_update;
+
+        const tv = d.tv_version || {};
+        el('tvMinVer').value = tv.min_version_code || 1;
+        el('tvLatestVer').value = tv.latest_version_code || 1;
+        el('tvVersionName').value = tv.version_name || '1.0';
+        el('tvUpdateUrl').value = tv.update_url || '';
+        el('tvUpdateMsg').value = tv.update_message || '';
+        el('tvForceUpdate').checked = !!tv.force_update;
+
+        const h = d.hero_banner || {};
+        el('heroEnabled').checked = !!h.enabled;
+        el('heroTitle').value = h.title || '';
+        el('heroSubtitle').value = h.subtitle || '';
+        el('heroImage').value = h.image_url || '';
+        el('heroPath').value = h.detail_path || '';
+        el('heroSubjectId').value = h.subject_id || '';
+        updateHeroPreview();
+
+        const n = d.notification || {};
+        el('notifTitle').value = n.title || '';
+        el('notifMsg').value = n.message || '';
+        el('notifDetailPath').value = n.detail_path || '';
+        el('notifSubjectId').value = n.subject_id || '';
+        el('notifId').value = n.id || 1;
+        el('notifActive').value = String(!!n.active);
+
+        const m = d.maintenance || {};
+        el('maintEnabled').checked = !!m.enabled;
+        el('maintTitle').value = m.title || '';
+        el('maintMsg').value = m.message || '';
+        el('maintEta').value = m.eta || '';
+
+        el('adsEnabled').checked = !!d.ads_enabled;
+        el('adBannerId').value = d.ad_banner_id || '';
+        el('adInterId').value = d.ad_interstitial_id || '';
+        el('adBannerText').value = d.ad_banner_text || '';
+
+        renderSummary();
+      }
+
+      async function loadData() {
+        clearNotice('overviewError');
+        el('refreshBtn').disabled = true;
+        try {
+          const [domSnap, ctrlSnap] = await Promise.all([
+            db.ref('netnaija').once('value'),
+            db.ref('app_control').once('value')
+          ]);
+          stateCache.domain = domSnap.val() || '';
+          stateCache.control = ctrlSnap.val() || {};
+          populateForms();
+          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          el('lastSyncText').textContent = 'Synced from Firebase · ' + now;
+        } catch (err) {
+          showNotice('overviewError', 'Failed to load data: ' + (err.message || err), 'err');
+        } finally {
+          el('refreshBtn').disabled = false;
+        }
+      }
+
+      // Login
+      el('togglePwBtn').addEventListener('click', () => {
+        const pw = el('loginPassword');
+        const showing = pw.type === 'text';
+        pw.type = showing ? 'password' : 'text';
+        el('togglePwBtn').textContent = showing ? 'Show' : 'Hide';
+      });
+
+      el('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        clearNotice('loginError');
+        const email = el('loginEmail').value.trim();
+        const pass = el('loginPassword').value;
+        if (!email || !pass) {
+          showNotice('loginError', 'Please enter both email and password.', 'err');
+          return;
+        }
+        el('loginBtn').disabled = true;
+        el('loginBtn').textContent = 'Signing in...';
+        auth.signInWithEmailAndPassword(email, pass)
+          .catch((err) => {
+            showNotice('loginError', 'Sign in failed: ' + (err.message || err.code), 'err');
+          })
+          .finally(() => {
+            el('loginBtn').disabled = false;
+            el('loginBtn').textContent = 'Sign in';
+          });
+      });
+
+      function signOut() { auth.signOut(); }
+      el('logoutBtnSide').addEventListener('click', signOut);
+      el('logoutBtnTop').addEventListener('click', signOut);
+      el('refreshBtn').addEventListener('click', loadData);
+
+      auth.onAuthStateChanged((user) => {
+        if (user) {
+          el('loginShell').style.display = 'none';
+          el('appShell').classList.add('active');
+          el('sidebarEmail').textContent = user.email || '';
+          loadData();
+        } else {
+          el('loginShell').style.display = 'flex';
+          el('appShell').classList.remove('active');
+          el('sidebarEmail').textContent = '';
+        }
+      });
+
+      // Nav & jump buttons
+      document.querySelectorAll('[data-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-tab')));
+      });
+      document.querySelectorAll('[data-jump]').forEach((btn) => {
+        btn.addEventListener('click', () => switchTab(btn.getAttribute('data-jump')));
+      });
+
+      // Save domain
+      el('saveDomainBtn').addEventListener('click', async () => {
+        const clean = normalizeUrl(el('domainInput').value);
+        if (!isValidHttpUrl(clean)) {
+          showNotice('domainStatus', 'Enter a valid URL starting with http:// or https://.', 'err');
+          return;
+        }
+        const btn = el('saveDomainBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('netnaija').set(clean);
+          el('domainInput').value = clean;
+          stateCache.domain = clean;
+          renderSummary();
+          showNotice('domainStatus', 'Domain saved successfully.', 'ok');
+        } catch (err) {
+          showNotice('domainStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save domain');
+        }
+      });
+
+      // Save Mobile version (syncs legacy root keys too)
+      el('saveMobileVerBtn').addEventListener('click', async () => {
+        const minVer = parseInt(el('mobMinVer').value, 10) || 1;
+        const latestVer = parseInt(el('mobLatestVer').value, 10) || 1;
+        const versionName = el('mobVersionName').value.trim() || '1.0';
+        const updateUrl = el('mobUpdateUrl').value.trim();
+        const updateMsg = el('mobUpdateMsg').value.trim();
+        const forceUpdate = el('mobForceUpdate').checked;
+
+        if (updateUrl && !isValidHttpUrl(updateUrl)) {
+          showNotice('mobileVerStatus', 'APK URL must start with http:// or https://.', 'err');
+          return;
+        }
+        if (latestVer < minVer) {
+          showNotice('mobileVerStatus', 'Latest version code must be greater than or equal to min version code.', 'err');
+          return;
+        }
+
+        const payload = {
+          min_version_code: minVer,
+          latest_version_code: latestVer,
+          version_name: versionName,
+          update_url: updateUrl,
+          update_message: updateMsg,
+          force_update: forceUpdate
+        };
+
+        const btn = el('saveMobileVerBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control').update({
+            ...payload,
+            mobile_version: payload
+          });
+          Object.assign(stateCache.control, payload, { mobile_version: payload });
+          renderSummary();
+          showNotice('mobileVerStatus', 'Mobile version settings saved.', 'ok');
+        } catch (err) {
+          showNotice('mobileVerStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save mobile version');
+        }
+      });
+
+      // Save Google TV version (separate node)
+      el('saveTvVerBtn').addEventListener('click', async () => {
+        const minVer = parseInt(el('tvMinVer').value, 10) || 1;
+        const latestVer = parseInt(el('tvLatestVer').value, 10) || 1;
+        const versionName = el('tvVersionName').value.trim() || '1.0';
+        const updateUrl = el('tvUpdateUrl').value.trim();
+        const updateMsg = el('tvUpdateMsg').value.trim();
+        const forceUpdate = el('tvForceUpdate').checked;
+
+        if (updateUrl && !isValidHttpUrl(updateUrl)) {
+          showNotice('tvVerStatus', 'TV APK URL must start with http:// or https://.', 'err');
+          return;
+        }
+        if (latestVer < minVer) {
+          showNotice('tvVerStatus', 'Latest version code must be greater than or equal to min version code.', 'err');
+          return;
+        }
+
+        const payload = {
+          min_version_code: minVer,
+          latest_version_code: latestVer,
+          version_name: versionName,
+          update_url: updateUrl,
+          update_message: updateMsg,
+          force_update: forceUpdate
+        };
+
+        const btn = el('saveTvVerBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control/tv_version').set(payload);
+          stateCache.control.tv_version = payload;
+          renderSummary();
+          showNotice('tvVerStatus', 'Google TV version settings saved.', 'ok');
+        } catch (err) {
+          showNotice('tvVerStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save TV version');
+        }
+      });
+
+      // Save Hero Banner
+      el('saveHeroBtn').addEventListener('click', async () => {
+        const enabled = el('heroEnabled').checked;
+        const imageUrl = el('heroImage').value.trim();
+        if (enabled && !isValidHttpUrl(imageUrl)) {
+          showNotice('heroStatus', 'Enter a valid http:// or https:// image URL when enabling the hero banner.', 'err');
+          return;
+        }
+        const payload = {
+          enabled,
+          title: el('heroTitle').value.trim(),
+          subtitle: el('heroSubtitle').value.trim(),
+          image_url: imageUrl,
+          detail_path: el('heroPath').value.trim(),
+          subject_id: el('heroSubjectId').value.trim()
+        };
+        const btn = el('saveHeroBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control/hero_banner').set(payload);
+          stateCache.control.hero_banner = payload;
+          renderSummary();
+          showNotice('heroStatus', enabled ? 'Hero banner enabled and saved.' : 'Hero banner saved (currently off).', 'ok');
+        } catch (err) {
+          showNotice('heroStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save hero banner');
+        }
+      });
+
+      // Save Notifications
+      el('saveNotifBtn').addEventListener('click', async () => {
+        const title = el('notifTitle').value.trim();
+        const message = el('notifMsg').value.trim();
+        const detailPath = el('notifDetailPath').value.trim();
+        const subjectId = el('notifSubjectId').value.trim();
+        const active = el('notifActive').value === 'true';
+
+        if (active && !title) {
+          showNotice('notifStatus', 'Please enter a notification title before sending.', 'err');
+          return;
+        }
+        const autoId = active ? Math.floor(Date.now() / 1000) : (parseInt(el('notifId').value, 10) || 1);
+        const payload = {
+          id: autoId,
+          title,
+          message,
+          detail_path: detailPath,
+          subject_id: subjectId,
+          active
+        };
+        const btn = el('saveNotifBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control/notification').set(payload);
+          el('notifId').value = String(autoId);
+          stateCache.control.notification = payload;
+          renderSummary();
+          showNotice('notifStatus', active ? ('Notification sent (ID ' + autoId + ').') : 'Notification turned off.', 'ok');
+        } catch (err) {
+          showNotice('notifStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Send notification');
+        }
+      });
+
+      el('clearNotifBtn').addEventListener('click', async () => {
+        const btn = el('clearNotifBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control/notification/active').set(false);
+          el('notifActive').value = 'false';
+          if (!stateCache.control.notification) stateCache.control.notification = {};
+          stateCache.control.notification.active = false;
+          renderSummary();
+          showNotice('notifStatus', 'Notification turned off.', 'ok');
+        } catch (err) {
+          showNotice('notifStatus', 'Update failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Turn off alert');
+        }
+      });
+
+      // Save Maintenance
+      el('saveMaintBtn').addEventListener('click', async () => {
+        const payload = {
+          enabled: el('maintEnabled').checked,
+          title: el('maintTitle').value.trim(),
+          message: el('maintMsg').value.trim(),
+          eta: el('maintEta').value.trim()
+        };
+        const btn = el('saveMaintBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control/maintenance').set(payload);
+          stateCache.control.maintenance = payload;
+          renderSummary();
+          showNotice('maintStatus', payload.enabled ? 'Maintenance mode enabled.' : 'Maintenance mode turned off.', payload.enabled ? 'warn' : 'ok');
+        } catch (err) {
+          showNotice('maintStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save maintenance settings');
+        }
+      });
+
+      // Save Ads
+      el('saveAdsBtn').addEventListener('click', async () => {
+        const payload = {
+          ads_enabled: el('adsEnabled').checked,
+          ad_banner_id: el('adBannerId').value.trim(),
+          ad_interstitial_id: el('adInterId').value.trim(),
+          ad_banner_text: el('adBannerText').value.trim()
+        };
+        const btn = el('saveAdsBtn');
+        setButtonBusy(btn, true);
+        try {
+          await db.ref('app_control').update(payload);
+          Object.assign(stateCache.control, payload);
+          renderSummary();
+          showNotice('adsStatus', 'Ads settings saved.', 'ok');
+        } catch (err) {
+          showNotice('adsStatus', 'Save failed: ' + (err.message || err), 'err');
+        } finally {
+          setButtonBusy(btn, false, 'Save ads settings');
+        }
+      });
+
+      // Offline connectivity notice
+      function syncOnlineState() {
+        el('offlineBanner').classList.toggle('show', !navigator.onLine);
+      }
+      window.addEventListener('online', syncOnlineState);
+      window.addEventListener('offline', syncOnlineState);
+      syncOnlineState();
+
+      // PWA install prompt
+      const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+      const isIOS = /iphone|ipad|ipod/.test(window.navigator.userAgent.toLowerCase());
+      const installSide = el('installBtnSide');
+      const installTop = el('installBtnTop');
+
+      function updateInstallButtons(visible) {
+        installSide.style.display = visible && !isStandalone ? 'inline-flex' : 'none';
+        installTop.style.display = visible && !isStandalone ? 'inline-flex' : 'none';
+      }
+
+      if (!isStandalone && isIOS) {
+        updateInstallButtons(true);
+      }
+
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateInstallButtons(true);
+      });
+
+      window.addEventListener('appinstalled', () => {
+        deferredInstallPrompt = null;
+        updateInstallButtons(false);
+      });
+
+      async function triggerInstall() {
+        if (deferredInstallPrompt) {
+          await deferredInstallPrompt.prompt();
+          const { outcome } = await deferredInstallPrompt.userChoice;
+          if (outcome === 'accepted') {
+            deferredInstallPrompt = null;
+            updateInstallButtons(false);
+          }
+          return;
+        }
+        if (isIOS) {
+          el('iosModal').classList.add('show');
+        }
+      }
+
+      installSide.addEventListener('click', triggerInstall);
+      installTop.addEventListener('click', triggerInstall);
+      el('closeIosModalBtn').addEventListener('click', () => el('iosModal').classList.remove('show'));
+      el('iosModal').addEventListener('click', (e) => {
+        if (e.target === el('iosModal')) el('iosModal').classList.remove('show');
+      });
+
+      // Register service worker
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
