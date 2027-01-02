@@ -641,6 +641,38 @@
       text-align: center;
     }
 
+    .search-results {
+      margin-top: 10px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      background: var(--bg);
+      overflow: hidden;
+      display: none;
+    }
+
+    .search-results.show { display: block; }
+
+    .search-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 12px;
+      background: transparent;
+      border: none;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      cursor: pointer;
+      color: var(--text);
+      transition: background-color 140ms;
+    }
+
+    .search-item:last-child { border-bottom: none; }
+    .search-item:hover { background: var(--surface-elevated); }
+    .search-item-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
+    .search-item-use { font-size: 12px; font-weight: 600; color: #fb7185; white-space: nowrap; flex-shrink: 0; }
+
     .offline-banner {
       display: none;
       padding: 10px 28px;
@@ -1064,6 +1096,17 @@
           </div>
 
           <div class="panel">
+            <h2 class="panel-title">Suggest a movie or series</h2>
+            <p class="panel-sub">Search the catalog to auto-fill the notification below, or enter the fields manually.</p>
+            <div style="display:flex; gap:10px; align-items:center;">
+              <input id="notifSearchInput" type="text" placeholder="Search movie or series title..." />
+              <button type="button" class="btn btn-secondary" id="notifSearchBtn">Search</button>
+            </div>
+            <div class="notice" id="notifSearchStatus"></div>
+            <div class="search-results" id="notifSearchResults"></div>
+          </div>
+
+          <div class="panel">
             <div class="field" style="margin-top:0;">
               <label for="notifTitle">Title</label>
               <input id="notifTitle" type="text" placeholder="New movie added" />
@@ -1071,6 +1114,14 @@
             <div class="field">
               <label for="notifMsg">Message</label>
               <textarea id="notifMsg" placeholder="Write the notification message..."></textarea>
+            </div>
+            <div class="field">
+              <label for="notifImageUrl">Banner image URL (optional, 16:9 recommended)</label>
+              <input id="notifImageUrl" type="url" class="mono" placeholder="https://..." />
+              <div class="preview-frame" id="notifPreviewBox">
+                <img id="notifPreviewImg" alt="Notification banner preview" referrerpolicy="no-referrer" style="display:none;" />
+                <div class="preview-fallback" id="notifPreviewFallback">Select a movie/series above or enter an image URL to show a wide banner inside the notification.</div>
+              </div>
             </div>
             <div class="field-row">
               <div class="field">
@@ -1300,6 +1351,32 @@
 
       el('heroImage').addEventListener('input', updateHeroPreview);
 
+      function updateNotifPreview() {
+        const raw = el('notifImageUrl').value.trim();
+        const img = el('notifPreviewImg');
+        const fallback = el('notifPreviewFallback');
+        if (isValidHttpUrl(raw)) {
+          img.src = raw;
+          img.style.display = 'block';
+          fallback.style.display = 'none';
+        } else {
+          img.removeAttribute('src');
+          img.style.display = 'none';
+          fallback.style.display = 'block';
+          fallback.textContent = raw
+            ? 'Image URL must start with http:// or https://.'
+            : 'Select a movie/series above or enter an image URL to show a wide banner inside the notification.';
+        }
+      }
+
+      el('notifPreviewImg').addEventListener('error', () => {
+        el('notifPreviewImg').style.display = 'none';
+        el('notifPreviewFallback').style.display = 'block';
+        el('notifPreviewFallback').textContent = 'Could not load image preview. Check the URL.';
+      });
+
+      el('notifImageUrl').addEventListener('input', updateNotifPreview);
+
       function renderSummary() {
         const d = stateCache.control || {};
         const dom = stateCache.domain || '';
@@ -1375,10 +1452,12 @@
         const n = d.notification || {};
         el('notifTitle').value = n.title || '';
         el('notifMsg').value = n.message || '';
+        el('notifImageUrl').value = n.image_url || '';
         el('notifDetailPath').value = n.detail_path || '';
         el('notifSubjectId').value = n.subject_id || '';
         el('notifId').value = n.id || 1;
         el('notifActive').value = String(!!n.active);
+        updateNotifPreview();
 
         const m = d.maintenance || {};
         el('maintEnabled').checked = !!m.enabled;
@@ -1606,10 +1685,104 @@
         }
       });
 
+      // Quick movie/series search picker for Notifications
+      async function searchCatalogForNotif() {
+        const query = el('notifSearchInput').value.trim();
+        const box = el('notifSearchResults');
+        box.textContent = '';
+        box.classList.remove('show');
+        clearNotice('notifSearchStatus');
+
+        if (!query) {
+          showNotice('notifSearchStatus', 'Type a movie or series name first.', 'warn');
+          return;
+        }
+        const btn = el('notifSearchBtn');
+        btn.disabled = true;
+        btn.textContent = 'Searching...';
+        try {
+          const res = await fetch('/api/search', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ keyword: query, page: 1, perPage: 8 })
+          });
+          if (!res.ok) throw new Error('Catalog search API unavailable on this host.');
+          const data = await res.json();
+          const items = Array.isArray(data && data.items) ? data.items : [];
+          if (!items.length) {
+            showNotice('notifSearchStatus', 'No matching movie or series found.', 'warn');
+            return;
+          }
+          items.forEach((item) => {
+            const title = (item && item.title) ? String(item.title) : 'Untitled';
+            const year = (item && item.releaseDate) ? String(item.releaseDate).split('-')[0] : '';
+            const isSeries = item && item.subjectType === 2;
+            const dp = (item && item.detailPath) ? String(item.detailPath) : '';
+            const sid = (item && item.subjectId) ? String(item.subjectId) : '';
+            const img = (item && ((item.stills && item.stills.url) || (item.banner && item.banner.url) || (item.cover && item.cover.url)))
+              ? String((item.stills && item.stills.url) || (item.banner && item.banner.url) || (item.cover && item.cover.url)).trim()
+              : '';
+            if (!dp) return;
+
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'search-item';
+
+            const left = document.createElement('div');
+            const nameEl = document.createElement('div');
+            nameEl.style.fontWeight = '600';
+            nameEl.textContent = title;
+            const metaEl = document.createElement('div');
+            metaEl.className = 'search-item-meta';
+            metaEl.textContent = [isSeries ? 'Series' : 'Movie', year].filter(Boolean).join(' · ');
+            left.appendChild(nameEl);
+            left.appendChild(metaEl);
+
+            const actionEl = document.createElement('span');
+            actionEl.className = 'search-item-use';
+            actionEl.textContent = 'Use';
+
+            row.appendChild(left);
+            row.appendChild(actionEl);
+            row.addEventListener('click', () => {
+              el('notifTitle').value = 'New for you';
+              el('notifMsg').value = [title + (year ? ' ' + year : ''), isSeries ? 'Series' : 'Movie'].join(' • ');
+              el('notifImageUrl').value = img;
+              el('notifDetailPath').value = dp;
+              el('notifSubjectId').value = sid;
+              el('notifActive').value = 'true';
+              updateNotifPreview();
+              box.classList.remove('show');
+              showNotice('notifSearchStatus', 'Selected "' + title + '". Review banner & click Send notification.', 'ok');
+            });
+            box.appendChild(row);
+          });
+          if (box.childNodes.length > 0) {
+            box.classList.add('show');
+          } else {
+            showNotice('notifSearchStatus', 'No playable items with a detail path were returned.', 'warn');
+          }
+        } catch (err) {
+          showNotice('notifSearchStatus', 'Search works when hosted on the app server. On static hosting, paste detail path and subject ID below.', 'warn');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = 'Search';
+        }
+      }
+
+      el('notifSearchBtn').addEventListener('click', searchCatalogForNotif);
+      el('notifSearchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          searchCatalogForNotif();
+        }
+      });
+
       // Save Notifications
       el('saveNotifBtn').addEventListener('click', async () => {
         const title = el('notifTitle').value.trim();
         const message = el('notifMsg').value.trim();
+        const imageUrl = el('notifImageUrl').value.trim();
         const detailPath = el('notifDetailPath').value.trim();
         const subjectId = el('notifSubjectId').value.trim();
         const active = el('notifActive').value === 'true';
@@ -1618,11 +1791,16 @@
           showNotice('notifStatus', 'Please enter a notification title before sending.', 'err');
           return;
         }
+        if (imageUrl && !isValidHttpUrl(imageUrl)) {
+          showNotice('notifStatus', 'Banner image URL must start with http:// or https://.', 'err');
+          return;
+        }
         const autoId = active ? Math.floor(Date.now() / 1000) : (parseInt(el('notifId').value, 10) || 1);
         const payload = {
           id: autoId,
           title,
           message,
+          image_url: imageUrl,
           detail_path: detailPath,
           subject_id: subjectId,
           active
