@@ -670,6 +670,16 @@
 
     .search-item:last-child { border-bottom: none; }
     .search-item:hover { background: var(--surface-elevated); }
+    .search-item-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .search-item-thumb {
+      width: 64px;
+      height: 36px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: var(--surface-elevated);
+      border: 1px solid var(--border);
+      flex-shrink: 0;
+    }
     .search-item-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
     .search-item-use { font-size: 12px; font-weight: 600; color: #fb7185; white-space: nowrap; flex-shrink: 0; }
 
@@ -1096,11 +1106,11 @@
           </div>
 
           <div class="panel">
-            <h2 class="panel-title">Suggest a movie or series</h2>
-            <p class="panel-sub">Search the catalog to auto-fill the notification below, or enter the fields manually.</p>
+            <h2 class="panel-title">Auto-fill by movie or series title</h2>
+            <p class="panel-sub">Just type a title (e.g. RRR) — Title, Message, 16:9 Banner image, Detail path, and Subject ID fill automatically from the API.</p>
             <div style="display:flex; gap:10px; align-items:center;">
-              <input id="notifSearchInput" type="text" placeholder="Search movie or series title..." />
-              <button type="button" class="btn btn-secondary" id="notifSearchBtn">Search</button>
+              <input id="notifSearchInput" type="text" placeholder="Type movie or series title (e.g. RRR)..." />
+              <button type="button" class="btn btn-secondary" id="notifSearchBtn">Auto-fill</button>
             </div>
             <div class="notice" id="notifSearchStatus"></div>
             <div class="search-results" id="notifSearchResults"></div>
@@ -1685,95 +1695,184 @@
         }
       });
 
-      // Quick movie/series search picker for Notifications
-      async function searchCatalogForNotif() {
+      // Auto-fill notification fields & banner from catalog API by title
+      let notifSearchTimer = null;
+      let notifSearchSeq = 0;
+
+      function extractCatalogItemMeta(item) {
+        const title = (item && item.title) ? String(item.title) : 'Untitled';
+        const year = (item && item.releaseDate) ? String(item.releaseDate).split('-')[0] : '';
+        const isSeries = !!(item && item.subjectType === 2);
+        const dp = (item && item.detailPath) ? String(item.detailPath) : '';
+        const sid = (item && item.subjectId) ? String(item.subjectId) : '';
+        const rawImg = item && (
+          (item.stills && item.stills.url) ||
+          (item.banner && item.banner.url) ||
+          (item.cover && item.cover.url) ||
+          item.thumbnail ||
+          item.image ||
+          item.poster
+        );
+        const img = rawImg ? String(rawImg).trim() : '';
+        return { title, year, isSeries, dp, sid, img };
+      }
+
+      async function applyNotifCatalogMeta(meta, seqGuard) {
+        el('notifTitle').value = 'New for you';
+        el('notifMsg').value = [meta.title + (meta.year ? ' ' + meta.year : ''), meta.isSeries ? 'Series' : 'Movie'].join(' • ');
+        el('notifImageUrl').value = meta.img;
+        el('notifDetailPath').value = meta.dp;
+        el('notifSubjectId').value = meta.sid;
+        el('notifActive').value = 'true';
+        updateNotifPreview();
+
+        let finalImg = meta.img;
+        if (!finalImg && meta.dp) {
+          try {
+            const detailRes = await fetch('/api/detail?detailPath=' + encodeURIComponent(meta.dp));
+            if (seqGuard && seqGuard !== notifSearchSeq) return;
+            if (detailRes.ok) {
+              const detailData = await detailRes.json();
+              if (seqGuard && seqGuard !== notifSearchSeq) return;
+              const s = detailData && detailData.subject ? detailData.subject : null;
+              const fetchedImg = s && (
+                (s.stills && s.stills.url) ||
+                (s.banner && s.banner.url) ||
+                (s.cover && s.cover.url)
+              );
+              if (fetchedImg) {
+                finalImg = String(fetchedImg).trim();
+                el('notifImageUrl').value = finalImg;
+                updateNotifPreview();
+              }
+            }
+          } catch {}
+        }
+
+        if (seqGuard && seqGuard !== notifSearchSeq) return;
+        showNotice(
+          'notifSearchStatus',
+          finalImg
+            ? 'Auto-filled "' + meta.title + '" with banner image. Click Send notification.'
+            : 'Auto-filled "' + meta.title + '". Paste a banner image URL if needed, then click Send notification.',
+          'ok'
+        );
+      }
+
+      async function searchCatalogForNotif(options) {
+        const opts = options || {};
         const query = el('notifSearchInput').value.trim();
         const box = el('notifSearchResults');
+        const seq = ++notifSearchSeq;
         box.textContent = '';
         box.classList.remove('show');
         clearNotice('notifSearchStatus');
 
         if (!query) {
-          showNotice('notifSearchStatus', 'Type a movie or series name first.', 'warn');
+          if (!opts.silentEmpty) {
+            showNotice('notifSearchStatus', 'Type a movie or series title first.', 'warn');
+          }
           return;
         }
+
         const btn = el('notifSearchBtn');
         btn.disabled = true;
-        btn.textContent = 'Searching...';
+        btn.textContent = 'Filling...';
         try {
           const res = await fetch('/api/search', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ keyword: query, page: 1, perPage: 8 })
           });
+          if (seq !== notifSearchSeq) return;
           if (!res.ok) throw new Error('Catalog search API unavailable on this host.');
           const data = await res.json();
+          if (seq !== notifSearchSeq) return;
           const items = Array.isArray(data && data.items) ? data.items : [];
-          if (!items.length) {
-            showNotice('notifSearchStatus', 'No matching movie or series found.', 'warn');
+          const playable = items.map(extractCatalogItemMeta).filter((m) => !!m.dp);
+
+          if (!playable.length) {
+            showNotice('notifSearchStatus', 'No matching movie or series found for "' + query + '".', 'warn');
             return;
           }
-          items.forEach((item) => {
-            const title = (item && item.title) ? String(item.title) : 'Untitled';
-            const year = (item && item.releaseDate) ? String(item.releaseDate).split('-')[0] : '';
-            const isSeries = item && item.subjectType === 2;
-            const dp = (item && item.detailPath) ? String(item.detailPath) : '';
-            const sid = (item && item.subjectId) ? String(item.subjectId) : '';
-            const img = (item && ((item.stills && item.stills.url) || (item.banner && item.banner.url) || (item.cover && item.cover.url)))
-              ? String((item.stills && item.stills.url) || (item.banner && item.banner.url) || (item.cover && item.cover.url)).trim()
-              : '';
-            if (!dp) return;
 
-            const row = document.createElement('button');
-            row.type = 'button';
-            row.className = 'search-item';
+          await applyNotifCatalogMeta(playable[0], seq);
+          if (seq !== notifSearchSeq) return;
 
-            const left = document.createElement('div');
-            const nameEl = document.createElement('div');
-            nameEl.style.fontWeight = '600';
-            nameEl.textContent = title;
-            const metaEl = document.createElement('div');
-            metaEl.className = 'search-item-meta';
-            metaEl.textContent = [isSeries ? 'Series' : 'Movie', year].filter(Boolean).join(' · ');
-            left.appendChild(nameEl);
-            left.appendChild(metaEl);
+          if (playable.length > 1) {
+            playable.forEach((meta, idx) => {
+              const row = document.createElement('button');
+              row.type = 'button';
+              row.className = 'search-item';
 
-            const actionEl = document.createElement('span');
-            actionEl.className = 'search-item-use';
-            actionEl.textContent = 'Use';
+              const left = document.createElement('div');
+              left.className = 'search-item-left';
+              if (meta.img && isValidHttpUrl(meta.img)) {
+                const thumb = document.createElement('img');
+                thumb.className = 'search-item-thumb';
+                thumb.src = meta.img;
+                thumb.alt = meta.title;
+                thumb.referrerPolicy = 'no-referrer';
+                left.appendChild(thumb);
+              }
 
-            row.appendChild(left);
-            row.appendChild(actionEl);
-            row.addEventListener('click', () => {
-              el('notifTitle').value = 'New for you';
-              el('notifMsg').value = [title + (year ? ' ' + year : ''), isSeries ? 'Series' : 'Movie'].join(' • ');
-              el('notifImageUrl').value = img;
-              el('notifDetailPath').value = dp;
-              el('notifSubjectId').value = sid;
-              el('notifActive').value = 'true';
-              updateNotifPreview();
-              box.classList.remove('show');
-              showNotice('notifSearchStatus', 'Selected "' + title + '". Review banner & click Send notification.', 'ok');
+              const textWrap = document.createElement('div');
+              const nameEl = document.createElement('div');
+              nameEl.style.fontWeight = '600';
+              nameEl.textContent = meta.title;
+              const metaEl = document.createElement('div');
+              metaEl.className = 'search-item-meta';
+              metaEl.textContent = [meta.isSeries ? 'Series' : 'Movie', meta.year].filter(Boolean).join(' · ');
+              textWrap.appendChild(nameEl);
+              textWrap.appendChild(metaEl);
+              left.appendChild(textWrap);
+
+              const actionEl = document.createElement('span');
+              actionEl.className = 'search-item-use';
+              actionEl.textContent = idx === 0 ? 'Selected' : 'Use';
+
+              row.appendChild(left);
+              row.appendChild(actionEl);
+              row.addEventListener('click', async () => {
+                const clickSeq = ++notifSearchSeq;
+                box.classList.remove('show');
+                await applyNotifCatalogMeta(meta, clickSeq);
+              });
+              box.appendChild(row);
             });
-            box.appendChild(row);
-          });
-          if (box.childNodes.length > 0) {
             box.classList.add('show');
-          } else {
-            showNotice('notifSearchStatus', 'No playable items with a detail path were returned.', 'warn');
           }
         } catch (err) {
-          showNotice('notifSearchStatus', 'Search works when hosted on the app server. On static hosting, paste detail path and subject ID below.', 'warn');
+          if (seq !== notifSearchSeq) return;
+          showNotice('notifSearchStatus', 'Auto-fill works when hosted on the app server. On static hosting, enter the fields below manually.', 'warn');
         } finally {
           btn.disabled = false;
-          btn.textContent = 'Search';
+          btn.textContent = 'Auto-fill';
         }
       }
 
-      el('notifSearchBtn').addEventListener('click', searchCatalogForNotif);
+      el('notifSearchBtn').addEventListener('click', () => {
+        if (notifSearchTimer) clearTimeout(notifSearchTimer);
+        searchCatalogForNotif();
+      });
+      el('notifSearchInput').addEventListener('input', () => {
+        if (notifSearchTimer) clearTimeout(notifSearchTimer);
+        const val = el('notifSearchInput').value.trim();
+        if (val.length < 2) {
+          notifSearchSeq++;
+          el('notifSearchResults').textContent = '';
+          el('notifSearchResults').classList.remove('show');
+          clearNotice('notifSearchStatus');
+          return;
+        }
+        notifSearchTimer = setTimeout(() => {
+          searchCatalogForNotif({ silentEmpty: true });
+        }, 550);
+      });
       el('notifSearchInput').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') {
           e.preventDefault();
+          if (notifSearchTimer) clearTimeout(notifSearchTimer);
           searchCatalogForNotif();
         }
       });
@@ -1937,10 +2036,19 @@
         if (e.target === el('iosModal')) el('iosModal').classList.remove('show');
       });
 
-      // Register service worker
+      // Register service worker with immediate update check
       if ('serviceWorker' in navigator) {
+        let swRefreshing = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (swRefreshing) return;
+          swRefreshing = true;
+          window.location.reload();
+        });
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('./sw.js').catch(() => {});
+          navigator.serviceWorker
+            .register('./sw.js', { updateViaCache: 'none' })
+            .then((reg) => reg.update().catch(() => {}))
+            .catch(() => {});
         });
       }
     })();
